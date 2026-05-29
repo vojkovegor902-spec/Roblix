@@ -1,0 +1,154 @@
+-- Murder Mystery 2 Hack Script
+-- Функции: ESP, Auto-Farm, Instant Kill, Aimbot
+-- Работает через любой исполнитель (Krnl, Synapse, ScriptWare)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Конфигурация
+local Config = {
+    ESP = true,           -- Показывать игроков через стены
+    Aimbot = true,        -- Автоматическое наведение
+    AutoFarm = true,      -- Автоматический фарм монет
+    InstantKill = true,   -- Мгновенное убийство (только если вы murderer)
+    NoClip = false,       -- Прохождение сквозь стены (функция ниже)
+    Speed = 16            -- Скорость бега
+}
+
+-- Функция ESP (видеть всех через стены)
+if Config.ESP then
+    local function createESP(player)
+        if player == LocalPlayer then return end
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "ESP_" .. player.Name
+        highlight.Adornee = player.Character
+        highlight.FillTransparency = 0.7
+        highlight.OutlineTransparency = 0.3
+        highlight.FillColor = Color3.fromRGB(255, 0, 0)
+        highlight.Parent = player.Character
+        player.CharacterAdded:Connect(function(char)
+            highlight.Adornee = char
+        end)
+    end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        createESP(player)
+    end
+    
+    Players.PlayerAdded:Connect(createESP)
+end
+
+-- Aimbot (автонаведение на цель)
+if Config.Aimbot then
+    local target = nil
+    local function getClosestPlayer()
+        local closest = nil
+        local shortestDistance = math.huge
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                local screenPoint, onScreen = Camera:WorldToViewportPoint(player.Character.HumanoidRootPart.Position)
+                if onScreen then
+                    local distance = (Vector2.new(screenPoint.X, screenPoint.Y) - UserInputService:GetMouseLocation()).Magnitude
+                    if distance < shortestDistance then
+                        shortestDistance = distance
+                        closest = player
+                    end
+                end
+            end
+        end
+        return closest
+    end
+    
+    RunService.RenderStepped:Connect(function()
+        if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+            target = getClosestPlayer()
+            if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+                local rootPart = target.Character.HumanoidRootPart
+                local aimPosition = rootPart.Position + Vector3.new(0, 1.5, 0)
+                Camera.CFrame = CFrame.new(Camera.CFrame.Position, aimPosition)
+            end
+        end
+    end)
+end
+
+-- Auto-Farm монет
+if Config.AutoFarm then
+    local function clickCoin()
+        local coins = workspace:FindFirstChild("Coins")
+        if coins then
+            for _, coin in ipairs(coins:GetChildren()) do
+                if coin:IsA("Part") and coin:FindFirstChild("TouchInterest") then
+                    firetouchinterest(coin, LocalPlayer.Character.HumanoidRootPart, 0)
+                    firetouchinterest(coin, LocalPlayer.Character.HumanoidRootPart, 1)
+                end
+            end
+        end
+    end
+    
+    RunService.RenderStepped:Connect(clickCoin)
+end
+
+-- Instant Kill (если вы убийца)
+if Config.InstantKill then
+    local function onPlayerAdded(player)
+        player.CharacterAdded:Connect(function(char)
+            char:WaitForChild("Humanoid").Died:Connect(function()
+                -- Эмуляция убийства
+                local args = {
+                    [1] = player.Name
+                }
+                game:GetService("ReplicatedStorage"):WaitForChild("DefaultChatSystemChatEvents"):WaitForChild("SayMessageRequest"):FireServer("/kill " .. player.Name)
+            end)
+        end)
+    end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            onPlayerAdded(player)
+        end
+    end
+    
+    Players.PlayerAdded:Connect(onPlayerAdded)
+end
+
+-- Speed (увеличение скорости)
+if Config.Speed > 16 then
+    local function setSpeed()
+        local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+        if humanoid then
+            humanoid.WalkSpeed = Config.Speed
+        end
+    end
+    
+    LocalPlayer.CharacterAdded:Connect(setSpeed)
+    RunService.RenderStepped:Connect(setSpeed)
+end
+
+-- NoClip (прохождение сквозь стены)
+if Config.NoClip then
+    local noclipEnabled = false
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        if input.KeyCode == Enum.KeyCode.X then
+            noclipEnabled = not noclipEnabled
+            if noclipEnabled then
+                LocalPlayer.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Climbing)
+            end
+        end
+    end)
+    
+    RunService.Stepped:Connect(function()
+        if noclipEnabled and LocalPlayer.Character then
+            for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end)
+end
+
+print("MM2 Script Loaded! Press X for NoClip, Right Click for Aimbot")
